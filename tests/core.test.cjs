@@ -434,3 +434,66 @@ test('scorecard warnings retain partial/raw semantics independently of normalize
   assert.equal(Core.scorecardWarning(partial, 'head'), false);
   assert.equal(Core.scorecardTone(partial, 'head'), '');
 });
+
+test('one-penalty direction and club remain optional and round-trip without borrowing tee-shot details', () => {
+  const legacy = hole({ tee: 'left', teeClub: 'driver', onePenalties: [{ stage: 'tee' }, { stage: 'short' }] });
+  const before = JSON.stringify(legacy);
+  assert.deepEqual(Core.normalizeHole(legacy).onePenalties, [{ stage: 'tee' }, { stage: 'short' }]);
+  assert.equal(JSON.stringify(legacy), before);
+  const entries = Object.keys(Core.CLUBS).map((club, index) => ({
+    stage: ['tee', 'long', 'short'][index % 3], direction: ['left', 'right', 'other'][index % 3], club,
+  }));
+  entries.push({ stage: 'long', direction: null, club: null });
+  const r = round({ holes: [hole({ onePenalties: entries }), ...Array.from({ length: 17 }, () => Core.blankHole())] });
+  const restored = Core.validateImport(JSON.stringify(makeDatabase(r))).rounds[0];
+  assert.deepEqual(restored.holes[0].onePenalties, entries);
+  assert.equal(restored.holes[0].onePenalties[0].club, 'driver');
+  assert.equal(Core.score(restored.holes[0]), 5);
+  assert.deepEqual(Core.validateImport(makeDatabase(round({ holes: [legacy, ...Array.from({ length: 17 }, () => Core.blankHole())] }))).rounds[0].holes[0].onePenalties, legacy.onePenalties);
+  assert.deepEqual(Core.normalizeHole(hole({ onePenalties: [{ stage: 'tee', direction: 'invalid', club: 'invalid' }] })).onePenalties,
+    [{ stage: 'tee', direction: null, club: null }]);
+});
+
+test('one-penalty import rejects malformed explicit directions and clubs before merging saved data', () => {
+  const data = makeDatabase(round({ holes: [hole({ onePenalties: [{ stage: 'long', direction: 'right', club: 'iron' }] }), ...Array.from({ length: 17 }, () => Core.blankHole())] }));
+  for (const [key, badValues] of [['direction', ['straight', '', 'Left', ['left'], {}, true, 1]], ['club', ['putter', '', ['iron'], {}, true, 1]]]) {
+    for (const value of badValues) {
+      const invalid = JSON.parse(JSON.stringify(data));
+      invalid.rounds[0].holes[0].onePenalties[0][key] = value;
+      assert.throws(() => Core.validateImport(invalid), `${key}: ${JSON.stringify(value)}`);
+      assert.throws(() => Core.mergeDatabases(data, invalid), `${key}: merge rejects ${JSON.stringify(value)}`);
+    }
+  }
+  const newer = JSON.parse(JSON.stringify(data));
+  newer.rounds[0].updatedAt = '2026-11-02T00:00:00.000Z';
+  newer.rounds[0].holes[0].onePenalties[0] = { stage: 'long', direction: 'other', club: 'wedge' };
+  const merged = Core.mergeDatabases(data, newer);
+  assert.deepEqual(merged.rounds[0].holes[0].onePenalties, newer.rounds[0].holes[0].onePenalties);
+  assert.deepEqual(data.rounds[0].holes[0].onePenalties, [{ stage: 'long', direction: 'right', club: 'iron' }]);
+});
+
+test('combined penalty comparison counts OB and one-penalty events once, including incomplete holes', () => {
+  const holes = Array.from({ length: 18 }, () => Core.blankHole());
+  holes[0] = hole({ long: 4, obTee: 2, obLater: 1, onePenalties: [{ stage: 'tee' }, { stage: 'long', direction: 'right', club: 'iron' }] });
+  holes[1] = { ...Core.blankHole(), obTee: 1, onePenalties: [{ stage: 'short' }] };
+  holes[9] = hole({ obLater: 1, onePenalties: [{ stage: 'tee' }, { stage: 'long' }, { stage: 'short' }] });
+  const original = JSON.stringify(holes), partial = Core.analyze(holes);
+  assert.equal(partial.done, 2);
+  assert.equal(partial.score, 12);
+  assert.equal(partial.obTotal, 5);
+  assert.equal(partial.onePenaltyTotal, 6);
+  assert.equal(partial.penaltyTotal, 11);
+  assert.deepEqual(['all', 'out', 'in'].map(scope => Core.compare(holes, Core.DEFAULT_GOALS, scope).find(r => r.key === 'ob').actual), [11, 7, 4]);
+  assert.equal(Core.compare(holes, Core.DEFAULT_GOALS)[1].diff, null);
+  const completed = holes.map(h => ({ ...h, long: h.long ?? 2, short: h.short ?? 1, putts: h.putts ?? 2 }));
+  const comparison = Core.compare(completed, Core.DEFAULT_GOALS)[1];
+  assert.equal(comparison.key, 'ob');
+  assert.equal(comparison.label, 'OB・ワンペナ回数');
+  assert.equal(comparison.actual, 11);
+  assert.equal(comparison.target, 2);
+  assert.equal(comparison.diff, 9);
+  assert.equal(comparison.good, false);
+  assert.equal(JSON.stringify(holes), original);
+  assert.equal(Core.analyze(full()).onePenaltyTotal, 0);
+  assert.equal(Core.analyze(full()).penaltyTotal, 0);
+});
