@@ -50,6 +50,75 @@ process.stdout.write(JSON.stringify(cases.map(({hole}) => {
                 self.assertEqual({'tags': tags, 'adjusted': expected['adjusted'], 'warnings': warnings}, actual)
                 self.assertEqual(hole, original)
 
+    def test_one_penalty_shot_details_roundtrip_and_combined_counts_match_browser(self):
+        record = make_round()
+        record['holes'][0]['obTee'] = 1
+        record['holes'][1].update(obLater=1, laterOB=[{'direction': 'right', 'club': 'iron'}])
+        details = [
+            {'stage': 'tee', 'club': 'driver', 'direction': 'left'},
+            {'stage': 'short', 'club': 'wedge', 'direction': 'right'},
+            {'stage': 'long', 'club': 'wood_ut', 'direction': 'other'},
+            {'stage': 'long', 'club': None, 'direction': None},
+            {'stage': 'long'},
+        ]
+        record['holes'][2]['onePenalties'] = details
+        normalized = excel.normalize_round(record)
+        self.assertEqual(normalized['holes'][2]['onePenalties'], details)
+        self.assertNotIn('club', normalized['holes'][2]['onePenalties'][-1])
+        data = {'schemaVersion': 2, 'currentRoundId': record['id'], 'goals': excel.DEFAULT_GOALS, 'rounds': [record]}
+        script = "const c=require('./roundnote-core');const r=c.validateImport(JSON.parse(process.argv[1])).rounds[0];console.log(JSON.stringify({round:r,metrics:c.analyze(r.holes)}));"
+        browser = json.loads(subprocess.check_output(['node', '-e', script, json.dumps(data)], cwd=ROOT, text=True))
+        self.assertEqual(normalized, browser['round'])
+        metrics = excel.analyze(normalized['holes'])
+        self.assertEqual(metrics['obTotal'], 2)
+        self.assertEqual(metrics['onePenaltyTotal'], 5)
+        self.assertEqual(metrics['penaltyTotal'], 7)
+        self.assertEqual(metrics['score'], 90)
+        for field in ('obTotal', 'onePenaltyTotal', 'penaltyTotal'):
+            self.assertEqual(metrics[field], browser['metrics'][field])
+        second = make_round('round-two', '2026-11-02')
+        second['holes'][0]['onePenalties'] = [{'stage': 'tee'}, {'stage': 'long'}]
+        excel.write_workbook([normalized, excel.normalize_round(second)], self.output)
+        values = load_workbook(self.output, data_only=True)
+        self.assertEqual(values[excel.HISTORY]['M2'].value, 2)
+        self.assertEqual(values[excel.HISTORY]['AK1'].value, 'ワンペナ回数')
+        self.assertEqual(values[excel.HISTORY]['AK2'].value, 5)
+        self.assertEqual(values[excel.HISTORY]['AL1'].value, 'OB・ワンペナ合計')
+        self.assertEqual(values[excel.HISTORY]['AL2'].value, 7)
+        self.assertEqual(values[excel.HISTORY]['AL3'].value, 2)
+        self.assertIn('ティーショット/ドライバー/左', values[excel.DETAIL]['AH4'].value)
+        self.assertIn('アプローチ/ウェッジ/右', values[excel.DETAIL]['AH4'].value)
+        self.assertEqual(values[excel.DASHBOARD]['B7'].value, 4.5)
+        self.assertEqual(values[excel.DASHBOARD]['D19'].value, 7)
+        self.assertEqual(values[excel.DASHBOARD]['D20'].value, 2)
+        self.assertEqual(values[excel.DASHBOARD]['A7'].value, 'OB・ワンペナ（回）')
+        values.close()
+        formulas = load_workbook(self.output)
+        self.assertEqual(formulas[excel.HISTORY]['AL2'].value, '=SUM(M2,AK2)')
+        self.assertIn("'ラウンド履歴'!AL2", formulas[excel.DASHBOARD]['B7'].value)
+        self.assertEqual(formulas[excel.DASHBOARD]['D19'].value, "='ラウンド履歴'!AL2")
+        formulas.close()
+        self.assertEqual(excel.previous_rounds(self.output)[0], normalized)
+        partial = copy.deepcopy(normalized)
+        partial['holes'][2]['putts'] = None
+        self.assertEqual(excel.analyze(partial['holes'])['penaltyTotal'], 7)
+
+    def test_one_penalty_optional_shot_fields_validate_without_guessing_legacy_values(self):
+        record = make_round()
+        record['holes'][0]['onePenalties'] = [{'stage': 'tee'}, {'stage': 'long', 'direction': None, 'club': None}]
+        normalized = excel.normalize_round(record)
+        self.assertEqual(normalized['holes'][0]['onePenalties'], record['holes'][0]['onePenalties'])
+        for field, bad_values in [('direction', ['straight', '', False, 0, ['left'], {}]), ('club', ['putter', '', False, 0, ['driver'], {}])]:
+            for value in bad_values:
+                invalid = copy.deepcopy(record)
+                invalid['holes'][0]['onePenalties'][0][field] = value
+                with self.subTest(field=field, value=value):
+                    with self.assertRaises(ValueError):
+                        excel.normalize_round(invalid)
+        for club in excel.CLUBS:
+            record['holes'][0]['onePenalties'] = [{'stage': 'tee', 'club': club, 'direction': 'left'}]
+            self.assertEqual(excel.normalize_round(record)['holes'][0]['onePenalties'][0]['club'], club)
+
     def test_penalty_events_and_review_survive_excel_and_match_browser(self):
         record = make_round()
         h = record['holes'][0]

@@ -136,10 +136,14 @@ def normalize_hole(value, legacy=False):
     for penalty in one_penalties:
         if not isinstance(penalty, dict) or not isinstance(penalty.get('stage'), str) or penalty['stage'] not in PENALTY_STAGES:
             raise ValueError('ワンペナの発生したショットが不正です')
+        if 'direction' in penalty and penalty['direction'] is not None and (not isinstance(penalty['direction'], str) or penalty['direction'] not in OB_DIRECTIONS):
+            raise ValueError('ワンペナの方向が不正です')
+        if 'club' in penalty and penalty['club'] is not None and (not isinstance(penalty['club'], str) or penalty['club'] not in CLUBS):
+            raise ValueError('ワンペナのクラブが不正です')
     return {'par': int(par), 'long': number(value.get('long')), 'short': short,
             'putts': number(value.get('putts')), 'obTee': number(value.get('obTee', 0), 9, False),
             'obLater': number(value.get('obLater', 0), 9, False), 'direct': direct,
-            'tee': tee, 'teeShort': value.get('teeShort'), 'approach': approach, 'teeClub': club, 'bunker': number(value.get('bunker'), 9), 'laterOB': later, 'onePenalties': [{'stage': p['stage']} for p in one_penalties]}
+            'tee': tee, 'teeShort': value.get('teeShort'), 'approach': approach, 'teeClub': club, 'bunker': number(value.get('bunker'), 9), 'laterOB': later, 'onePenalties': [{key: p[key] for key in ('stage', 'direction', 'club') if key in p} for p in one_penalties]}
 
 
 def legacy_id(raw, holes):
@@ -283,6 +287,8 @@ def analyze(holes):
                   directCount=sum(h['direct'] for h in complete), teeRecorded=len(tee_recorded), teeShortRecorded=len(tee_short_recorded),
                   teeDirectionRecorded=len(tee_directions), teeShortCount=sum(h['teeShort'] is True for h in tee_recorded))
     result['obTotal'] = result['teeOB'] + result['lateOB']
+    result['onePenaltyTotal'] = sum(len(h.get('onePenalties', [])) for h in holes)
+    result['penaltyTotal'] = result['obTotal'] + result['onePenaltyTotal']
     result['teeOBDirection'] = {k: sum(h['obTee'] for h in holes if h['tee'] == k) for k in ('left', 'right')}
     result['teeOBDirection']['other'] = sum(h['obTee'] for h in holes if h['tee'] not in ('left', 'right'))
     for name, num, den in [('bogeyRate', 'bon', 'done'), ('approachRate', 'approachMisses', 'approachAttempts'), ('directRate', 'directCount', 'done'), ('teeShortRate', 'teeShortCount', 'teeShortRecorded')]:
@@ -367,7 +373,7 @@ class Writer:
 
 
 DETAIL_HEADERS = ['ラウンドID', '日付', 'ゴルフ場', 'ホール', '前後半', 'PAR', '50yまで', '50yからON', 'パット', 'ティー方向', 'ティーショート', '直接ON', 'ティーOB', '2打目以降OB', '50yミス', '入力完了', 'スコア', 'ONまで', 'ボギーオン以内', '50y対象', '50y2打以上', '直接ON対象', 'ティー結果記録', 'ティー方向記録', 'ティーOB左', 'ティーOB右', 'ティーOBその他', '3パット以上', 'ティーショート対象', 'ティー使用クラブ', 'バンカー回数', '2打目以降OB詳細', 'ワンペナ回数', 'ワンペナ詳細', '判定']
-HISTORY_HEADERS = ['ラウンドID', '日付', 'ゴルフ場', '終了', '更新日時', '入力済みH', '終了済み18H', 'スコア', '対PAR', '50yまで', '50yからON', 'パット', 'OB合計', 'ティーOB', '2打目以降OB', 'ティーOB左', 'ティーOB右', 'ティーOBその他', 'ティー方向記録H', 'ティーショートH', 'ティー結果記録H', 'ティーショート率', '50y対象H', '50y2打以上H', '50y2打以上率', 'ボギーオン以内H', 'ボギーオン率', '直接ON回数', '直接ON率', '3パット以上H', '前半スコア', '後半スコア', '作成日時', 'ティーショート対象H', '前半コース名', '後半コース名']
+HISTORY_HEADERS = ['ラウンドID', '日付', 'ゴルフ場', '終了', '更新日時', '入力済みH', '終了済み18H', 'スコア', '対PAR', '50yまで', '50yからON', 'パット', 'OB合計', 'ティーOB', '2打目以降OB', 'ティーOB左', 'ティーOB右', 'ティーOBその他', 'ティー方向記録H', 'ティーショートH', 'ティー結果記録H', 'ティーショート率', '50y対象H', '50y2打以上H', '50y2打以上率', 'ボギーオン以内H', 'ボギーオン率', '直接ON回数', '直接ON率', '3パット以上H', '前半スコア', '後半スコア', '作成日時', 'ティーショート対象H', '前半コース名', '後半コース名', 'ワンペナ回数', 'OB・ワンペナ合計']
 
 
 def add_detail(writer, record):
@@ -382,7 +388,7 @@ def add_detail(writer, record):
         writer.value(sheet, row, 31, h.get('bunker'))
         writer.value(sheet, row, 32, ' / '.join(f"{i + 1}回目: {LATER_CLUBS.get(ob['club'], 'クラブ未記録')}/{OB_DIRECTIONS.get(ob['direction'], '方向未記録')}/{PENALTY_STAGES[ob.get('stage', 'long')]}" for i, ob in enumerate(h.get('laterOB', []))) or None)
         writer.value(sheet, row, 33, len(h.get('onePenalties', [])))
-        writer.value(sheet, row, 34, ' / '.join(f"{i + 1}回目: {PENALTY_STAGES[p['stage']]}" for i, p in enumerate(h.get('onePenalties', []))) or None)
+        writer.value(sheet, row, 34, ' / '.join(f"{i + 1}回目: " + '/'.join([PENALTY_STAGES[p['stage']]] + ([CLUBS[p['club']]] if p.get('club') is not None else []) + ([OB_DIRECTIONS[p['direction']]] if p.get('direction') is not None else [])) for i, p in enumerate(h.get('onePenalties', []))) or None)
         tags = review_hole(h)
         writer.value(sheet, row, 35, '・'.join(tags) if tags else None)
         complete = score(h) is not None
@@ -439,6 +445,8 @@ def add_history(writer, record, first, last):
         (28, f'=SUM({r("V")})', t['directCount']), (29, f'=IF(F{row}=0,"",AB{row}/F{row})', t['directRate']),
         (30, f'=SUM({r("AB")})', t['threePutts']),
         (34, f'=SUM({r("AC")})', t['teeShortRecorded']),
+        (37, f'=SUM({r("AG")})', t['onePenaltyTotal']),
+        (38, f'=SUM(M{row},AK{row})', t['penaltyTotal']),
     ]
     for col, offset in ((31, 0), (32, 9)):
         partial = analyze(record['holes'][offset:offset + 9])
@@ -463,7 +471,7 @@ def period_values(items):
     if not items:
         return [None] * 6
     metrics = [t for _, t, _ in items]
-    return [sum(m['score'] for m in metrics) / len(metrics), sum(m['obTotal'] for m in metrics) / len(metrics),
+    return [sum(m['score'] for m in metrics) / len(metrics), sum(m['penaltyTotal'] for m in metrics) / len(metrics),
             rate(sum(m['teeShortCount'] for m in metrics), sum(m['teeShortRecorded'] for m in metrics)),
             rate(sum(m['approachMisses'] for m in metrics), sum(m['approachAttempts'] for m in metrics)),
             sum(m['putts'] for m in metrics) / len(metrics), rate(sum(m['bon'] for m in metrics), sum(m['done'] for m in metrics))]
@@ -481,8 +489,8 @@ def add_dashboard(writer, records):
     eligible = [(r, t, record) for r, t, record in records if record['finished'] and t['done'] == 18]
     recent, before = eligible[-5:], eligible[-10:-5]
     newest, older = period_values(recent), period_values(before)
-    labels = ['総スコア（打）', 'OB（回）', 'ティーショート率', '50yから2打以上率', 'パット（打）', 'ボギーオン以内率']
-    count_columns = ['H', 'M', None, None, 'L', None]
+    labels = ['総スコア（打）', 'OB・ワンペナ（回）', 'ティーショート率', '50yから2打以上率', 'パット（打）', 'ボギーオン以内率']
+    count_columns = ['H', 'AL', None, None, 'L', None]
     ratio_columns = {2: ('T', 'AH'), 3: ('X', 'W'), 5: ('Z', 'F')}
     for index, label in enumerate(labels):
         row = 6 + index
@@ -511,10 +519,10 @@ def add_dashboard(writer, records):
     sheet['A13'].font = Font(name='Arial', size=10, color=MUTED)
     writer.value(sheet, 14, 1, '対象がない率は空欄。JSON再取り込みで更新。Excelでの手修正は次回更新で置き換わります。')
     sheet['A14'].font = Font(name='Arial', size=10, color=MUTED)
-    headers = ['日付', 'ゴルフ場', 'スコア', 'OB合計', 'ティーOB左', 'ティーOB右', 'ティーOBその他', '2打目以降OB', 'ティーショート率', '50y2打以上率', 'パット', 'ボギーオン率']
+    headers = ['日付', 'ゴルフ場', 'スコア', 'OB・ワンペナ合計', 'ティーOB左', 'ティーOB右', 'ティーOBその他', '2打目以降OB', 'ティーショート率', '50y2打以上率', 'パット', 'ボギーオン率']
     for col, header in enumerate(headers, 1):
         writer.value(sheet, 18, col, header)
-    mappings = [('H', 'score'), ('M', 'obTotal'), ('P', None), ('Q', None), ('R', None), ('O', 'lateOB'), ('V', 'teeShortRate'), ('Y', 'approachRate'), ('L', 'putts'), ('AA', 'bogeyRate')]
+    mappings = [('H', 'score'), ('AL', 'penaltyTotal'), ('P', None), ('Q', None), ('R', None), ('O', 'lateOB'), ('V', 'teeShortRate'), ('Y', 'approachRate'), ('L', 'putts'), ('AA', 'bogeyRate')]
     for row, (history_row, t, record) in enumerate(eligible, 19):
         writer.value(sheet, row, 1, record['date'])
         writer.value(sheet, row, 2, record['place'])

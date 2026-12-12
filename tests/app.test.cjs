@@ -843,3 +843,37 @@ test('result review uses only cause tags, filters without changing records, and 
   app.click({reviewFilter:'triple'});assert.match(app.markup(),/対象 3H/);assert.equal(JSON.stringify(app.database()),before);
   app.click({action:'resume'});assert.doesNotMatch(app.markup(),/大叩きの振り返り/);
 });
+
+test('one-penalty clubs and directions edit independently and survive reload and JSON restore', async () => {
+  const app=openApp();selectScore(app);
+  app.click({field:'bunker',step:'1'});
+  for(let i=0;i<2;i++)app.click({action:'add-penalty'});
+  await app.change({dataset:{onePenalty:'0'},value:'tee'});
+  app.click({penaltyDetail:'0',penaltyField:'club',penaltyValue:'driver'});
+  app.click({penaltyDetail:'0',penaltyField:'direction',penaltyValue:'right'});
+  app.click({penaltyDetail:'1',penaltyField:'club',penaltyValue:'wedge'});
+  app.click({penaltyDetail:'1',penaltyField:'direction',penaltyValue:'left'});
+  const expected=[{stage:'tee',club:'driver',direction:'right'},{stage:'long',club:'wedge',direction:'left'}];
+  assert.deepEqual(app.state().holes[0].onePenalties,expected);
+  const reload=openApp({storage:app.storage});
+  assert.deepEqual(reload.state().holes[0].onePenalties,expected);
+  assert.match(reload.markup(),/data-penalty-detail="0" data-penalty-field="club" data-penalty-value="driver" aria-pressed="true"/);
+  reload.click({action:'export-json'});const backup=await reload.downloadedJSON();
+  const restored=openApp();await restored.import(backup);
+  assert.deepEqual(restored.state().holes[0].onePenalties,expected);assert.equal(restored.state().holes[0].bunker,1);
+  reload.click({penaltyDetail:'0',penaltyField:'direction',penaltyValue:'right'});
+  assert.equal(reload.state().holes[0].onePenalties[0].direction,null);
+  assert.deepEqual(reload.state().holes[0].onePenalties[1],expected[1]);
+  reload.click({removePenalty:'0'});assert.deepEqual(reload.state().holes[0].onePenalties,[expected[1]]);
+});
+
+test('results, goal comparison and PNG count OB plus one-penalties once per occurrence', () => {
+  const r=completeRound({finished:true,holes:[hole({long:4,obTee:1,obLater:2,onePenalties:[{stage:'tee',club:'driver',direction:'right'},{stage:'long',club:'iron',direction:'left'}]}),...Array.from({length:17},()=>hole())]});
+  const app=openApp({storage:stored(database(r))});app.click({view:'result'});
+  const comparison=app.markup().match(/<tr data-metric="ob">(.*?)<\/tr>/)[1];
+  assert.match(comparison,/OB・ワンペナ回数/);assert.match(comparison,/>5回<\/td>/);assert.match(comparison,/>\+3回<\/td>/);
+  assert.match(app.markup(),/合計 5回/);assert.match(app.markup(),/ワンペナ <b>2回/);
+  assert.equal(Core.analyze(app.state().holes).obTotal,3);assert.equal(Core.analyze(app.state().holes).penaltyTotal,5);
+  app.click({action:'export'});assert.ok(app.canvases[0].text.includes('OB・ワンペナ 5回'));
+  app.click({scope:'out'});const half=app.markup().match(/<tr data-metric="ob">(.*?)<\/tr>/)[1];assert.match(half,/>5回<\/td>/);
+});

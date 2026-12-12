@@ -51,7 +51,10 @@
       obTee: validCount(h.obTee, 9) ? h.obTee : 0,
       obLater: validCount(h.obLater, 9) ? h.obLater : 0,
       bunker: validCount(h.bunker, 9) ? h.bunker : null,
-      onePenalties: Array.isArray(h.onePenalties) ? h.onePenalties.slice(0, 9).filter(p => p && Object.hasOwn(PENALTY_STAGES, p.stage)).map(p => ({ stage: p.stage })) : [],
+      onePenalties: Array.isArray(h.onePenalties) ? h.onePenalties.slice(0, 9).filter(p => p && Object.hasOwn(PENALTY_STAGES, p.stage)).map(p => ({
+        stage: p.stage,
+        ...(p.direction !== undefined ? { direction: typeof p.direction === 'string' && Object.hasOwn(OB_DIRECTIONS, p.direction) ? p.direction : null } : {}),
+        ...(p.club !== undefined ? { club: typeof p.club === 'string' && Object.hasOwn(CLUBS, p.club) ? p.club : null } : {}) })) : [],
       laterOB: Array.from({ length: validCount(h.obLater, 9) ? h.obLater : 0 }, (_, i) => ({
         direction: Object.hasOwn(OB_DIRECTIONS, h.laterOB?.[i]?.direction) ? h.laterOB[i].direction : null,
         club: Object.hasOwn(LATER_CLUBS, h.laterOB?.[i]?.club) ? h.laterOB[i].club : null,
@@ -148,7 +151,11 @@
     assert(h.bunker === undefined || h.bunker === null || validCount(h.bunker, 9), `${context}のバンカー回数が不正です。`);
     if (h.onePenalties !== undefined) {
       assert(Array.isArray(h.onePenalties) && h.onePenalties.length <= 9, `${context}のワンペナ回数が不正です。`);
-      h.onePenalties.forEach(p => assert(isObject(p) && typeof p.stage === 'string' && Object.hasOwn(PENALTY_STAGES, p.stage), `${context}のワンペナの発生したショットが不正です。`));
+      h.onePenalties.forEach(p => {
+        assert(isObject(p) && typeof p.stage === 'string' && Object.hasOwn(PENALTY_STAGES, p.stage), `${context}のワンペナの発生したショットが不正です。`);
+        assert(p.direction === undefined || p.direction === null || (typeof p.direction === 'string' && Object.hasOwn(OB_DIRECTIONS, p.direction)), `${context}のワンペナ方向が不正です。`);
+        assert(p.club === undefined || p.club === null || (typeof p.club === 'string' && Object.hasOwn(CLUBS, p.club)), `${context}のワンペナのクラブが不正です。`);
+      });
     }
     if (h.laterOB !== undefined) {
       assert(Array.isArray(h.laterOB) && h.laterOB.length === h.obLater, `${context}のOB回数と詳細が一致しません。`);
@@ -307,8 +314,10 @@
     const directCount = complete.filter(h => h.direct).length;
     const teeShortCount = teeHoles.filter(h => h.teeShort).length;
     const teeOB = holes.reduce((n, h) => n + h.obTee, 0), lateOB = holes.reduce((n, h) => n + h.obLater, 0);
+    const onePenaltyTotal = holes.reduce((n, h) => n + h.onePenalties.length, 0);
     return { done: complete.length, score: complete.reduce((n, h) => n + score(h), 0), par: sum('par'),
       long: sum('long'), short: sum('short'), putts: sum('putts'), teeOB, lateOB, obTotal: teeOB + lateOB,
+      onePenaltyTotal, penaltyTotal: teeOB + lateOB + onePenaltyTotal,
       bon, bogeyRate: percent(bon, complete.length), threePutts: complete.filter(h => h.putts >= 3).length,
       approachAttempts: approachHoles.length, approachMisses, approachRate: percent(approachMisses, approachHoles.length),
       directCount, directRate: percent(directCount, complete.length),
@@ -351,7 +360,7 @@
     const scoreTarget = half ? scope === 'out' ? Math.ceil(g.score / 2) : Math.floor(g.score / 2) : g.score;
     const rows = [
       ['score', '総スコア', a.done ? a.score : null, scoreTarget, '打', false, a.done === expected],
-      ['ob', 'OB回数', a.obTotal, g.ob / (half ? 2 : 1), '回', false, a.done === expected],
+      ['ob', 'OB・ワンペナ回数', a.penaltyTotal, g.ob / (half ? 2 : 1), '回', false, a.done === expected],
       ['approachRate', '50y以内からの2打以上率', a.approachRate, g.approachRate, '%', false, a.approachRate !== null],
       ['putts', 'パット数', a.done ? a.putts : null, g.putts / (half ? 2 : 1), '打', false, a.done === expected],
       ['bogeyRate', 'ボギーオン以内率', a.bogeyRate, g.bogeyOnHoles / 18 * 100, '%', true, a.bogeyRate !== null],

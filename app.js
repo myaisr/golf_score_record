@@ -157,6 +157,15 @@
     }
   });
   function handlePenaltyClick(d, h) {
+    if (d.penaltyDetail !== undefined) {
+      const penalty = h.onePenalties[Number(d.penaltyDetail)];
+      const choices = d.penaltyField === 'direction' ? Core.OB_DIRECTIONS : d.penaltyField === 'club' ? CLUBS : null;
+      if (penalty && choices && Object.hasOwn(choices, d.penaltyValue)) {
+        penalty[d.penaltyField] = penalty[d.penaltyField] === d.penaltyValue ? null : d.penaltyValue;
+        save(); render();
+      }
+      return true;
+    }
     if (d.action === 'add-penalty' && h.onePenalties.length < 9) { h.onePenalties.push({ stage: 'long' }); save(); render(); return true; }
     if (d.removePenalty !== undefined && Number.isInteger(Number(d.removePenalty)) && h.onePenalties[Number(d.removePenalty)]) { h.onePenalties.splice(Number(d.removePenalty), 1); save(); render(); return true; }
     return false;
@@ -374,9 +383,9 @@
         text(row.diff === null ? row.actual === null ? '—' : '入力不足' : `${signed(row.diff)}${row.diffUnit}`, 1130, y, 24, row.good === null ? muted : row.good ? green : '#a25c36', 750, 'right');
       });
       rect(36, 792, 552, 246, '#fff'); rect(612, 792, 552, 246, '#fff');
-      text('OBの内訳', 60, 835, 26, ink, 800); text(`ティーショット  ${t.teeOB}回`, 60, 885, 25); text(`2打目以降  ${t.lateOB}回`, 60, 930, 25);
-      text(`ティーOB：左${t.teeOBDirection.left} / 右${t.teeOBDirection.right} / その他${t.teeOBDirection.other}`, 60, 980, 21, muted);
-      text('ホールの記録方向で分類', 60, 1015, 20, muted, 500);
+      text(`OB・ワンペナ ${t.penaltyTotal}回`, 60, 835, 26, ink, 800); text(`ティーショット  ${t.teeOB}回`, 60, 885, 25); text(`2打目以降  ${t.lateOB}回`, 60, 930, 25);
+      text(`ワンペナ  ${t.onePenaltyTotal}回`, 60, 975, 25);
+      text(`ティーOB：左${t.teeOBDirection.left} / 右${t.teeOBDirection.right} / その他${t.teeOBDirection.other}`, 60, 1015, 21, muted);
       text('50y以内からの2打以上率', 636, 835, 25, ink, 800); text(rate(t.approachRate), 636, 901, 48, green, 800);
       text(`ミス${t.approachMisses}回 / 対象${t.approachAttempts}回`, 636, 949, 24, muted);
       text(`直接ON ${t.directCount}回（${rate(t.directRate)}）`, 636, 1009, 23, muted);
