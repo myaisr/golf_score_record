@@ -872,8 +872,45 @@ test('results, goal comparison and PNG count OB plus one-penalties once per occu
   const app=openApp({storage:stored(database(r))});app.click({view:'result'});
   const comparison=app.markup().match(/<tr data-metric="ob">(.*?)<\/tr>/)[1];
   assert.match(comparison,/OB・ワンペナ回数/);assert.match(comparison,/>5回<\/td>/);assert.match(comparison,/>\+3回<\/td>/);
-  assert.match(app.markup(),/合計 5回/);assert.match(app.markup(),/ワンペナ <b>2回/);
+  assert.match(app.markup(),/合計 5回/);assert.match(app.markup(),/ティーショット <b>2回/);assert.match(app.markup(),/2打目以降 <b>3回/);
   assert.equal(Core.analyze(app.state().holes).obTotal,3);assert.equal(Core.analyze(app.state().holes).penaltyTotal,5);
   app.click({action:'export'});assert.ok(app.canvases[0].text.includes('OB・ワンペナ 5回'));
   app.click({scope:'out'});const half=app.markup().match(/<tr data-metric="ob">(.*?)<\/tr>/)[1];assert.match(half,/>5回<\/td>/);
+});
+
+test('one-penalty area choice is independent of OB options and persists through reload and JSON', async () => {
+  const app=openApp();selectScore(app);
+  assert.doesNotMatch(app.markup(),/その他：アンプレヤブルなど/);
+  app.click({field:'obLater',step:'1'});
+  app.click({action:'add-penalty'});
+  app.click({penaltyDetail:'0',penaltyField:'direction',penaltyValue:'area'});
+  app.click({penaltyDetail:'0',penaltyField:'club',penaltyValue:'wood_ut'});
+  assert.match(app.markup(),/data-penalty-value="area" aria-pressed="true">ワンペナ区域/);
+  assert.match(app.markup(),/その他：アンプレヤブルなど/);
+  assert.doesNotMatch(app.markup(),/data-later-value="area"/);
+  const reload=openApp({storage:app.storage});
+  assert.deepEqual(reload.state().holes[0].onePenalties,[{stage:'long',direction:'area',club:'wood_ut'}]);
+  reload.click({action:'export-json'});const backup=await reload.downloadedJSON();
+  const restored=openApp();await restored.import(backup);
+  assert.equal(restored.state().holes[0].onePenalties[0].direction,'area');
+  restored.click({penaltyDetail:'0',penaltyField:'direction',penaltyValue:'area'});
+  assert.equal(restored.state().holes[0].onePenalties[0].direction,null);
+});
+
+test('combined breakdown, separate three-putt card and PAR-only image metadata stay consistent', () => {
+  const r=completeRound({finished:true,holes:[hole({long:6,putts:3,obTee:1,tee:'left',onePenalties:[{stage:'tee',direction:'area'},{stage:'short',direction:'right'}]}),...Array.from({length:17},()=>hole())]});
+  const app=openApp({storage:stored(database(r))});app.click({view:'result'});
+  const summary=app.markup().match(/<section class="surface penalty-summary">(.*?)<\/section>/s)[1];
+  assert.match(summary,/合計 3回/);
+  assert.match(summary,/ティーショット <b>2回/);assert.match(summary,/2打目以降 <b>1回/);
+  assert.match(summary,/<dt>左<\/dt><dd>1回/);assert.match(summary,/<dt>右<\/dt><dd>0回/);
+  assert.match(summary,/<dt>ワンペナ区域<\/dt><dd>1回/);
+  const approach=app.markup().match(/<section class="surface approach-analysis">(.*?)<\/section>/s)[1];
+  assert.doesNotMatch(approach,/3パット/);
+  assert.match(app.markup(),/<section class="surface putting-analysis"><h2>3パット以上<\/h2><strong>1<small>H/);
+  app.click({action:'export'});
+  for(const canvas of app.canvases)assert.deepEqual(canvas.draws.filter(d=>d.y===258).map(d=>d.value),['PAR 72']);
+  assert.ok(app.canvases[0].text.includes('ティーショット  2回'));
+  assert.ok(app.canvases[0].text.includes('2打目以降  1回'));
+  assert.ok(app.canvases[0].text.includes('ワンペナ区域 1 / その他 0'));
 });

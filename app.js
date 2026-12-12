@@ -159,7 +159,7 @@
   function handlePenaltyClick(d, h) {
     if (d.penaltyDetail !== undefined) {
       const penalty = h.onePenalties[Number(d.penaltyDetail)];
-      const choices = d.penaltyField === 'direction' ? Core.OB_DIRECTIONS : d.penaltyField === 'club' ? CLUBS : null;
+      const choices = d.penaltyField === 'direction' ? Core.PENALTY_DIRECTIONS : d.penaltyField === 'club' ? CLUBS : null;
       if (penalty && choices && Object.hasOwn(choices, d.penaltyValue)) {
         penalty[d.penaltyField] = penalty[d.penaltyField] === d.penaltyValue ? null : d.penaltyValue;
         save(); render();
@@ -367,7 +367,7 @@
     if (state.place) text(state.place, 72, 140, 29, '#fff', 600, 'left', 1020);
     text(t.done ? t.score : '—', 72, 250, 96, '#fff', 800, 'left', 230); text('打', 325, 248, 24, '#c9dfc8');
     text(t.done ? sgn(t.score - t.par) : '—', 1125, 210, 34, '#fff', 750, 'right');
-    text(`${t.done}/18H  ·  PAR ${t.done ? t.par : '—'}${state.holes.some(h => h.onePenalties.length) ? `  ·  ワンペナ ${state.holes.reduce((n, h) => n + h.onePenalties.length, 0)}回` : ''}`, 1125, 258, 22, '#c9dfc8', 500, 'right');
+    text(`PAR ${t.done ? t.par : '—'}`, 1125, 258, 22, '#c9dfc8', 500, 'right');
     const out = sums(state.holes.slice(0, 9)), inside = sums(state.holes.slice(9));
     text(`${courseName(0)} ${out.done ? out.score : '—'} (${out.done}/9H)`, 66, 328, 25, ink, 700, 'left', 500);
     text(`${courseName(1)} ${inside.done ? inside.score : '—'} (${inside.done}/9H)`, 1134, 328, 25, ink, 700, 'right', 500);
@@ -383,9 +383,9 @@
         text(row.diff === null ? row.actual === null ? '—' : '入力不足' : `${signed(row.diff)}${row.diffUnit}`, 1130, y, 24, row.good === null ? muted : row.good ? green : '#a25c36', 750, 'right');
       });
       rect(36, 792, 552, 246, '#fff'); rect(612, 792, 552, 246, '#fff');
-      text(`OB・ワンペナ ${t.penaltyTotal}回`, 60, 835, 26, ink, 800); text(`ティーショット  ${t.teeOB}回`, 60, 885, 25); text(`2打目以降  ${t.lateOB}回`, 60, 930, 25);
-      text(`ワンペナ  ${t.onePenaltyTotal}回`, 60, 975, 25);
-      text(`ティーOB：左${t.teeOBDirection.left} / 右${t.teeOBDirection.right} / その他${t.teeOBDirection.other}`, 60, 1015, 21, muted);
+      text(`OB・ワンペナ ${t.penaltyTotal}回`, 60, 835, 26, ink, 800); text(`ティーショット  ${t.teePenaltyTotal}回`, 60, 885, 25); text(`2打目以降  ${t.laterPenaltyTotal}回`, 60, 930, 25);
+      text(`ティー：左${t.teePenaltyDirection.left} / 右${t.teePenaltyDirection.right}`, 60, 975, 21, muted);
+      text(`ワンペナ区域 ${t.teePenaltyDirection.area} / その他 ${t.teePenaltyDirection.other}`, 60, 1015, 21, muted);
       text('50y以内からの2打以上率', 636, 835, 25, ink, 800); text(rate(t.approachRate), 636, 901, 48, green, 800);
       text(`ミス${t.approachMisses}回 / 対象${t.approachAttempts}回`, 636, 949, 24, muted);
       text(`直接ON ${t.directCount}回（${rate(t.directRate)}）`, 636, 1009, 23, muted);

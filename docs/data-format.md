@@ -112,8 +112,10 @@
 
 ## ワンペナの任意項目と合計回数
 
-`holes[].onePenalties[]` に任意の `direction`（left/right/other/null）、`club`（driver/wood_ut/iron/wedge/null）を追加できます。例：`{ "stage": "tee", "direction": "right", "club": "driver" }`。省略した旧データは省略状態を維持し、明示的なnullも保持します。不正な文字列・型は取り込み時に拒否します。stageや罰打補正の定義は変更しません。
+`holes[].onePenalties[]` に任意の `direction`（left/right/area/other/null）、`club`（driver/wood_ut/iron/wedge/null）を追加できます。例：`{ "stage": "tee", "direction": "right", "club": "driver" }`。省略した旧データは省略状態を維持し、明示的なnullも保持します。不正な文字列・型は取り込み時に拒否します。`area`は「ワンペナ区域」です。OB用の方向には追加しません。stageや罰打補正の定義は変更しません。
 
 `analyze().obTotal` はOBのみ、`onePenaltyTotal` はワンペナの件数、`penaltyTotal` はその合計です。いずれも打数入力が未完了のホールの記録も集計します。`compare` のキー `ob` と `goals.ob` は保存互換性のため維持し、実績に `penaltyTotal` を使用します。前後半への目標配分と入力不足の判定は従来どおりです。
 
 Excelも同じ合計定義を使い、ラウンド履歴にワンペナ回数とOB・ワンペナ合計を追加します。既存のOBのみの列と方向別内訳は保持し、ダッシュボードの回数と期間比較は合計へ変更します。
+
+内訳には `teePenaltyTotal`（ティーOB＋ティーワンペナ）、`laterPenaltyTotal`（2打目以降OB＋50yまで・アプローチのワンペナ）を使います。`teePenaltyDirection` はティーOBとティーワンペナの left/right/area/other 別の合計で、ワンペナは各回の選択で分類します。未記録はotherに含め、ホールのティー方向から推定しません。生OBの集計フィールドは維持します。

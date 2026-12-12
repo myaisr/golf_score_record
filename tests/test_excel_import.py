@@ -103,6 +103,72 @@ process.stdout.write(JSON.stringify(cases.map(({hole}) => {
         partial['holes'][2]['putts'] = None
         self.assertEqual(excel.analyze(partial['holes'])['penaltyTotal'], 7)
 
+    def test_penalty_area_and_stage_direction_breakdown_survive_excel(self):
+        record = make_round()
+        record['holes'][0].update(tee='left', obTee=2, obLater=1,
+                                 laterOB=[{'direction': 'right', 'club': 'iron'}],
+                                 onePenalties=[{'stage': 'tee', 'direction': 'area', 'club': 'driver'},
+                                               {'stage': 'tee'},
+                                               {'stage': 'long', 'direction': 'right'},
+                                               {'stage': 'short', 'direction': 'area'}])
+        record['holes'][1].update(tee='right', obTee=1,
+                                 onePenalties=[{'stage': 'tee', 'direction': 'left'},
+                                               {'stage': 'tee', 'direction': 'right'},
+                                               {'stage': 'tee', 'direction': None}])
+        normalized = excel.normalize_round(record)
+        original = copy.deepcopy(normalized)
+        metrics = excel.analyze(normalized['holes'])
+        self.assertEqual(metrics['obTotal'], 4)
+        self.assertEqual(metrics['penaltyTotal'], 11)
+        self.assertEqual(metrics['teePenaltyTotal'], 8)
+        self.assertEqual(metrics['laterPenaltyTotal'], 3)
+        self.assertEqual(metrics['teePenaltyDirection'], {'left': 3, 'right': 2, 'area': 1, 'other': 2})
+        self.assertEqual(sum(metrics['teePenaltyDirection'].values()), metrics['teePenaltyTotal'])
+        self.assertEqual(metrics['teePenaltyTotal'] + metrics['laterPenaltyTotal'], metrics['penaltyTotal'])
+        self.assertEqual(normalized, original)
+        script = "const c=require('./roundnote-core');const r=c.validateImport(JSON.parse(process.argv[1])).rounds[0];console.log(JSON.stringify(c.analyze(r.holes)));"
+        payload = {'schemaVersion': 2, 'currentRoundId': record['id'], 'goals': excel.DEFAULT_GOALS, 'rounds': [record]}
+        browser = json.loads(subprocess.check_output(['node', '-e', script, json.dumps(payload)], cwd=ROOT, text=True))
+        for field in ('teePenaltyTotal', 'laterPenaltyTotal', 'teePenaltyDirection', 'penaltyTotal', 'teeOBDirection'):
+            self.assertEqual(metrics[field], browser[field], field)
+        excel.write_workbook([normalized], self.output)
+        values = load_workbook(self.output, data_only=True)
+        history, detail, dashboard = (values[name] for name in (excel.HISTORY, excel.DETAIL, excel.DASHBOARD))
+        self.assertEqual([history.cell(2, col).value for col in range(39, 45)], [8, 3, 3, 2, 1, 2])
+        self.assertEqual([history.cell(2, col).value for col in (13, 14, 15, 16, 17, 18)], [4, 3, 1, 2, 1, 0])
+        self.assertEqual([detail.cell(2, col).value for col in range(36, 42)], [4, 3, 2, 0, 1, 1])
+        self.assertIn('ティーショット/ドライバー/ワンペナ区域', detail['AH2'].value)
+        self.assertEqual([dashboard.cell(19, col).value for col in range(4, 10)], [11, 3, 2, 1, 2, 3])
+        self.assertEqual(dashboard['G18'].value, 'ティーOB・ワンペナ区域')
+        self.assertEqual(history.cell(1, excel.JSON_COLUMN).value, excel.JSON_HEADER)
+        values.close()
+        formulas = load_workbook(self.output)
+        self.assertEqual(formulas[excel.HISTORY]['AM2'].value, "=SUM('ホール別記録'!$AJ$2:$AJ$19)")
+        self.assertEqual(formulas[excel.DASHBOARD]['G19'].value, "='ラウンド履歴'!AQ2")
+        self.assertEqual(formulas[excel.DASHBOARD]['I19'].value, "='ラウンド履歴'!AN2")
+        self.assertEqual(len(formulas[excel.DASHBOARD]._charts[1].series), 5)
+        formulas.close()
+        self.assertEqual(excel.previous_rounds(self.output)[0], normalized)
+        partial = copy.deepcopy(normalized)
+        partial['holes'][2].update(putts=None, tee=None, obTee=1, onePenalties=[{'stage': 'tee', 'direction': 'area'}])
+        metrics = excel.analyze(partial['holes'])
+        self.assertEqual(metrics['penaltyTotal'], 13)
+        self.assertEqual(metrics['teePenaltyTotal'], 10)
+        self.assertEqual(metrics['teePenaltyDirection'], {'left': 3, 'right': 2, 'area': 2, 'other': 3})
+
+    def test_penalty_area_is_not_an_ob_direction(self):
+        record = make_round()
+        record['holes'][0]['onePenalties'] = [{'stage': 'tee', 'direction': 'area'}]
+        self.assertEqual(excel.normalize_round(record)['holes'][0]['onePenalties'][0]['direction'], 'area')
+        for invalid in ('pond', 'penalty_area', ['area'], {'area': True}):
+            record['holes'][0]['onePenalties'][0]['direction'] = invalid
+            with self.subTest(direction=invalid), self.assertRaises(ValueError):
+                excel.normalize_round(record)
+        record['holes'][0]['onePenalties'][0]['direction'] = 'area'
+        record['holes'][0].update(obLater=1, laterOB=[{'direction': 'area', 'club': 'iron'}])
+        with self.assertRaises(ValueError):
+            excel.normalize_round(record)
+
     def test_one_penalty_optional_shot_fields_validate_without_guessing_legacy_values(self):
         record = make_round()
         record['holes'][0]['onePenalties'] = [{'stage': 'tee'}, {'stage': 'long', 'direction': None, 'club': None}]
@@ -288,7 +354,7 @@ process.stdout.write(JSON.stringify(cases.map(({hole}) => {
         self.assertTrue(formulas[excel.HISTORY]['Y2'].value.startswith('=IF('))
         self.assertTrue(formulas[excel.DASHBOARD]['B9'].value.startswith('=IF('))
         self.assertIn("'分析ダッシュボード'!", formulas[excel.DASHBOARD]._charts[0].series[0].val.numRef.f)
-        self.assertEqual(formulas[excel.DASHBOARD]._charts[1].series[0].title.v, 'ティーOB左')
+        self.assertEqual(formulas[excel.DASHBOARD]._charts[1].series[0].title.v, 'ティーOB・ワンペナ左')
         formulas.close()
 
     def test_no_eligible_approaches_are_blank_not_zero(self):
