@@ -310,11 +310,14 @@ button.matrix-cell { border: 0; min-height: 36px; background: #e8f1e6; color: #3
 .review-no-tags, .review-empty { font-size: 12px; color: var(--muted); }
 @media (max-width: 560px) { .penalty-review-columns, .penalty-review-row { grid-template-columns: 53px 54px minmax(0, 1fr); gap: 8px; }.review-tag { font-size: 10px; }.penalty-review-hero { padding: 17px; }.penalty-review-metrics span { font-size: 10px; } }
 
-.penalty-summary .ob-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.penalty-summary .ob-summary > span { line-height: 1.6; }
-.ob-direction-heading { margin: 18px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 11px; font-weight: 400; color: var(--muted); }
-.penalty-summary .ob-directions { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 0; padding-top: 0; border-top: 0; }
+.penalty-summary .ob-directions { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 12px 0 0; padding-top: 0; border-top: 0; }
 
 .penalty-direction-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .penalty-direction-help { margin: 6px 0 0; font-size: 11px; color: var(--muted); }
 .putting-analysis small { margin-left: 5px; font-size: 14px; font-weight: 400; }
+
+.penalty-breakdown { margin: 18px 0; }
+.penalty-breakdown + .penalty-breakdown { padding-top: 18px; border-top: 1px solid var(--line); }
+.penalty-breakdown-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.penalty-breakdown-heading h3 { margin: 0; font-size: 12px; font-weight: 500; color: var(--muted); }
+.penalty-breakdown-heading strong { font-size: 23px; color: #244b32; }

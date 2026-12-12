@@ -320,9 +320,13 @@
     const teePenaltyTotal = teeOB + teePenalties.length, laterPenaltyTotal = lateOB + onePenaltyTotal - teePenalties.length;
     const teePenaltyDirection = { left: teeOBDirection.left, right: teeOBDirection.right, area: 0, other: teeOBDirection.other };
     teePenalties.forEach(p => { teePenaltyDirection[p.direction || 'other']++; });
+    const laterPenaltyDirection = { left: 0, right: 0, area: 0, other: 0 };
+    holes.forEach(h => {
+      [...h.laterOB, ...h.onePenalties.filter(p => p.stage !== 'tee')].forEach(p => { laterPenaltyDirection[p.direction || 'other']++; });
+    });
     return { done: complete.length, score: complete.reduce((n, h) => n + score(h), 0), par: sum('par'),
       long: sum('long'), short: sum('short'), putts: sum('putts'), teeOB, lateOB, obTotal: teeOB + lateOB,
-      onePenaltyTotal, penaltyTotal: teeOB + lateOB + onePenaltyTotal, teePenaltyTotal, laterPenaltyTotal, teePenaltyDirection,
+      onePenaltyTotal, penaltyTotal: teeOB + lateOB + onePenaltyTotal, teePenaltyTotal, laterPenaltyTotal, teePenaltyDirection, laterPenaltyDirection,
       bon, bogeyRate: percent(bon, complete.length), threePutts: complete.filter(h => h.putts >= 3).length,
       approachAttempts: approachHoles.length, approachMisses, approachRate: percent(approachMisses, approachHoles.length),
       directCount, directRate: percent(directCount, complete.length),

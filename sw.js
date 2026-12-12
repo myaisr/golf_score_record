@@ -1,4 +1,4 @@
-const CACHE = 'roundnote-v14-penalty-breakdown';
+const CACHE = 'roundnote-v15-later-penalty-directions';
 const ASSETS = ['./', './index.html', './app.css', './roundnote-core.js', './roundnote-views.js', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));

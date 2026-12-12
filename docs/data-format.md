@@ -118,4 +118,4 @@
 
 Excelも同じ合計定義を使い、ラウンド履歴にワンペナ回数とOB・ワンペナ合計を追加します。既存のOBのみの列と方向別内訳は保持し、ダッシュボードの回数と期間比較は合計へ変更します。
 
-内訳には `teePenaltyTotal`（ティーOB＋ティーワンペナ）、`laterPenaltyTotal`（2打目以降OB＋50yまで・アプローチのワンペナ）を使います。`teePenaltyDirection` はティーOBとティーワンペナの left/right/area/other 別の合計で、ワンペナは各回の選択で分類します。未記録はotherに含め、ホールのティー方向から推定しません。生OBの集計フィールドは維持します。
+内訳には `teePenaltyTotal`（ティーOB＋ティーワンペナ）、`laterPenaltyTotal`（2打目以降OB＋50yまで・アプローチのワンペナ）を使います。`teePenaltyDirection` はティーOBとティーワンペナの left/right/area/other 別の合計で、`laterPenaltyDirection` は2打目以降のOBとワンペナの同じ4区分です。各回の選択で分類し、未記録はotherに含め、ホールのティー方向から推定しません。それぞれの方向内訳の和は該当区間の合計に一致します。生OBの集計フィールドは維持します。

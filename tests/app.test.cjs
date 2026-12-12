@@ -872,7 +872,7 @@ test('results, goal comparison and PNG count OB plus one-penalties once per occu
   const app=openApp({storage:stored(database(r))});app.click({view:'result'});
   const comparison=app.markup().match(/<tr data-metric="ob">(.*?)<\/tr>/)[1];
   assert.match(comparison,/OB・ワンペナ回数/);assert.match(comparison,/>5回<\/td>/);assert.match(comparison,/>\+3回<\/td>/);
-  assert.match(app.markup(),/合計 5回/);assert.match(app.markup(),/ティーショット <b>2回/);assert.match(app.markup(),/2打目以降 <b>3回/);
+  assert.match(app.markup(),/合計 5回/);assert.match(app.markup(),/<h3>ティーショット<\/h3><strong>2回/);assert.match(app.markup(),/<h3>2打目以降<\/h3><strong>3回/);
   assert.equal(Core.analyze(app.state().holes).obTotal,3);assert.equal(Core.analyze(app.state().holes).penaltyTotal,5);
   app.click({action:'export'});assert.ok(app.canvases[0].text.includes('OB・ワンペナ 5回'));
   app.click({scope:'out'});const half=app.markup().match(/<tr data-metric="ob">(.*?)<\/tr>/)[1];assert.match(half,/>5回<\/td>/);
@@ -902,7 +902,7 @@ test('combined breakdown, separate three-putt card and PAR-only image metadata s
   const app=openApp({storage:stored(database(r))});app.click({view:'result'});
   const summary=app.markup().match(/<section class="surface penalty-summary">(.*?)<\/section>/s)[1];
   assert.match(summary,/合計 3回/);
-  assert.match(summary,/ティーショット <b>2回/);assert.match(summary,/2打目以降 <b>1回/);
+  assert.match(summary,/<h3>ティーショット<\/h3><strong>2回/);assert.match(summary,/<h3>2打目以降<\/h3><strong>1回/);
   assert.match(summary,/<dt>左<\/dt><dd>1回/);assert.match(summary,/<dt>右<\/dt><dd>0回/);
   assert.match(summary,/<dt>ワンペナ区域<\/dt><dd>1回/);
   const approach=app.markup().match(/<section class="surface approach-analysis">(.*?)<\/section>/s)[1];
@@ -913,4 +913,25 @@ test('combined breakdown, separate three-putt card and PAR-only image metadata s
   assert.ok(app.canvases[0].text.includes('ティーショット  2回'));
   assert.ok(app.canvases[0].text.includes('2打目以降  1回'));
   assert.ok(app.canvases[0].text.includes('ワンペナ区域 1 / その他 0'));
+  assert.ok(app.canvases[0].text.includes('左 0 / 右 1'));
+  assert.ok(app.canvases[0].text.includes('ワンペナ区域 0 / その他 0'));
+});
+
+test('both shot stages show their own complete direction breakdown on screen and in the image', () => {
+  const r=completeRound({finished:true,holes:[
+    hole({long:5,obTee:1,tee:'left',onePenalties:[{stage:'tee',direction:'area'}]}),
+    hole({long:5,obLater:1,laterOB:[{club:'iron',direction:'right'}],onePenalties:[{stage:'long',direction:'left'}]}),
+    ...Array.from({length:16},()=>hole())]});
+  const app=openApp({storage:stored(database(r))});app.click({view:'result'});
+  const groups=[...app.markup().matchAll(/class="penalty-breakdown" data-penalty-stage="(tee|later)">(.*?)<\/dl>/gs)];
+  assert.equal(groups.length,2);
+  assert.deepEqual(groups.map(match=>match[1]),['tee','later']);
+  const counts=groups.map(match=>[...match[2].matchAll(/<dd>(\d+)回<\/dd>/g)].map(value=>Number(value[1])));
+  assert.deepEqual(counts,[[1,0,1,0],[1,1,0,0]]);
+  groups.forEach(match=>assert.match(match[2],/<strong>2回<\/strong>/));
+  assert.match(app.markup(),/合計 4回/);
+  app.click({action:'export'});
+  const lines=app.canvases[0].text;
+  const start=lines.indexOf('OB・ワンペナ 4回');
+  assert.deepEqual(lines.slice(start,start+7),['OB・ワンペナ 4回','ティーショット  2回','左 1 / 右 0','ワンペナ区域 1 / その他 0','2打目以降  2回','左 1 / 右 1','ワンペナ区域 0 / その他 0']);
 });

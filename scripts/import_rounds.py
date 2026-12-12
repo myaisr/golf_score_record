@@ -298,6 +298,13 @@ def analyze(holes):
     result['teePenaltyDirection'] = {key: result['teeOBDirection'].get(key, 0) for key in PENALTY_DIRECTIONS}
     for penalty in tee_penalties:
         result['teePenaltyDirection'][penalty.get('direction') or 'other'] += 1
+    result['laterPenaltyDirection'] = {key: 0 for key in PENALTY_DIRECTIONS}
+    for hole in holes:
+        for event in hole.get('laterOB', [{'direction': None} for _ in range(hole['obLater'])]):
+            result['laterPenaltyDirection'][event.get('direction') or 'other'] += 1
+        for penalty in hole.get('onePenalties', []):
+            if penalty['stage'] != 'tee':
+                result['laterPenaltyDirection'][penalty.get('direction') or 'other'] += 1
     for name, num, den in [('bogeyRate', 'bon', 'done'), ('approachRate', 'approachMisses', 'approachAttempts'), ('directRate', 'directCount', 'done'), ('teeShortRate', 'teeShortCount', 'teeShortRecorded')]:
         result[name] = rate(result[num], result[den])
     return result
@@ -379,8 +386,8 @@ class Writer:
         sheet.print_options.horizontalCentered = True
 
 
-DETAIL_HEADERS = ['ラウンドID', '日付', 'ゴルフ場', 'ホール', '前後半', 'PAR', '50yまで', '50yからON', 'パット', 'ティー方向', 'ティーショート', '直接ON', 'ティーOB', '2打目以降OB', '50yミス', '入力完了', 'スコア', 'ONまで', 'ボギーオン以内', '50y対象', '50y2打以上', '直接ON対象', 'ティー結果記録', 'ティー方向記録', 'ティーOB左', 'ティーOB右', 'ティーOBその他', '3パット以上', 'ティーショート対象', 'ティー使用クラブ', 'バンカー回数', '2打目以降OB詳細', 'ワンペナ回数', 'ワンペナ詳細', '判定', 'ティーショット OB・ワンペナ', '2打目以降 OB・ワンペナ', 'ティーOB・ワンペナ左', 'ティーOB・ワンペナ右', 'ティーOB・ワンペナ区域', 'ティーOB・ワンペナその他']
-HISTORY_HEADERS = ['ラウンドID', '日付', 'ゴルフ場', '終了', '更新日時', '入力済みH', '終了済み18H', 'スコア', '対PAR', '50yまで', '50yからON', 'パット', 'OB合計', 'ティーOB', '2打目以降OB', 'ティーOB左', 'ティーOB右', 'ティーOBその他', 'ティー方向記録H', 'ティーショートH', 'ティー結果記録H', 'ティーショート率', '50y対象H', '50y2打以上H', '50y2打以上率', 'ボギーオン以内H', 'ボギーオン率', '直接ON回数', '直接ON率', '3パット以上H', '前半スコア', '後半スコア', '作成日時', 'ティーショート対象H', '前半コース名', '後半コース名', 'ワンペナ回数', 'OB・ワンペナ合計', 'ティーショット OB・ワンペナ', '2打目以降 OB・ワンペナ', 'ティーOB・ワンペナ左', 'ティーOB・ワンペナ右', 'ティーOB・ワンペナ区域', 'ティーOB・ワンペナその他']
+DETAIL_HEADERS = ['ラウンドID', '日付', 'ゴルフ場', 'ホール', '前後半', 'PAR', '50yまで', '50yからON', 'パット', 'ティー方向', 'ティーショート', '直接ON', 'ティーOB', '2打目以降OB', '50yミス', '入力完了', 'スコア', 'ONまで', 'ボギーオン以内', '50y対象', '50y2打以上', '直接ON対象', 'ティー結果記録', 'ティー方向記録', 'ティーOB左', 'ティーOB右', 'ティーOBその他', '3パット以上', 'ティーショート対象', 'ティー使用クラブ', 'バンカー回数', '2打目以降OB詳細', 'ワンペナ回数', 'ワンペナ詳細', '判定', 'ティーショット OB・ワンペナ', '2打目以降 OB・ワンペナ', 'ティーOB・ワンペナ左', 'ティーOB・ワンペナ右', 'ティーOB・ワンペナ区域', 'ティーOB・ワンペナその他', '2打目以降OB・ワンペナ左', '2打目以降OB・ワンペナ右', '2打目以降OB・ワンペナ区域', '2打目以降OB・ワンペナその他']
+HISTORY_HEADERS = ['ラウンドID', '日付', 'ゴルフ場', '終了', '更新日時', '入力済みH', '終了済み18H', 'スコア', '対PAR', '50yまで', '50yからON', 'パット', 'OB合計', 'ティーOB', '2打目以降OB', 'ティーOB左', 'ティーOB右', 'ティーOBその他', 'ティー方向記録H', 'ティーショートH', 'ティー結果記録H', 'ティーショート率', '50y対象H', '50y2打以上H', '50y2打以上率', 'ボギーオン以内H', 'ボギーオン率', '直接ON回数', '直接ON率', '3パット以上H', '前半スコア', '後半スコア', '作成日時', 'ティーショート対象H', '前半コース名', '後半コース名', 'ワンペナ回数', 'OB・ワンペナ合計', 'ティーショット OB・ワンペナ', '2打目以降 OB・ワンペナ', 'ティーOB・ワンペナ左', 'ティーOB・ワンペナ右', 'ティーOB・ワンペナ区域', 'ティーOB・ワンペナその他', '2打目以降OB・ワンペナ左', '2打目以降OB・ワンペナ右', '2打目以降OB・ワンペナ区域', '2打目以降OB・ワンペナその他']
 
 
 def add_detail(writer, record):
@@ -403,6 +410,8 @@ def add_detail(writer, record):
             writer.value(sheet, row, col, combined[metric])
         for col, direction in enumerate(PENALTY_DIRECTIONS, 38):
             writer.value(sheet, row, col, combined['teePenaltyDirection'][direction])
+        for col, direction in enumerate(PENALTY_DIRECTIONS, 42):
+            writer.value(sheet, row, col, combined['laterPenaltyDirection'][direction])
         complete = score(h) is not None
         on = h['long'] + h['short'] if h['long'] is not None and h['short'] is not None else None
         target = complete and not h['direct'] and h['short'] >= 1
@@ -465,6 +474,10 @@ def add_history(writer, record, first, last):
         (42, f'=SUM({r("AM")})', t['teePenaltyDirection']['right']),
         (43, f'=SUM({r("AN")})', t['teePenaltyDirection']['area']),
         (44, f'=SUM({r("AO")})', t['teePenaltyDirection']['other']),
+        (45, f'=SUM({r("AP")})', t['laterPenaltyDirection']['left']),
+        (46, f'=SUM({r("AQ")})', t['laterPenaltyDirection']['right']),
+        (47, f'=SUM({r("AR")})', t['laterPenaltyDirection']['area']),
+        (48, f'=SUM({r("AS")})', t['laterPenaltyDirection']['other']),
     ]
     for col, offset in ((31, 0), (32, 9)):
         partial = analyze(record['holes'][offset:offset + 9])
@@ -498,7 +511,7 @@ def period_values(items):
 def add_dashboard(writer, records):
     sheet = writer.workbook[DASHBOARD]
     sheet.column_dimensions['A'].width = 24
-    for col in range(2, 14):
+    for col in range(2, 17):
         sheet.column_dimensions[get_column_letter(col)].width = 15
     writer.value(sheet, 2, 1, 'ROUNDNOTE 分析')
     sheet['A2'].font = Font(name='Arial', size=16, color=GREEN, bold=True)
@@ -537,22 +550,24 @@ def add_dashboard(writer, records):
     sheet['A13'].font = Font(name='Arial', size=10, color=MUTED)
     writer.value(sheet, 14, 1, '対象がない率は空欄。JSON再取り込みで更新。Excelでの手修正は次回更新で置き換わります。')
     sheet['A14'].font = Font(name='Arial', size=10, color=MUTED)
-    headers = ['日付', 'ゴルフ場', 'スコア', 'OB・ワンペナ合計', 'ティーOB・ワンペナ左', 'ティーOB・ワンペナ右', 'ティーOB・ワンペナ区域', 'ティーOB・ワンペナその他', '2打目以降OB・ワンペナ', 'ティーショート率', '50y2打以上率', 'パット', 'ボギーオン率']
+    headers = ['日付', 'ゴルフ場', 'スコア', 'OB・ワンペナ合計', 'ティーOB・ワンペナ左', 'ティーOB・ワンペナ右', 'ティーOB・ワンペナ区域', 'ティーOB・ワンペナその他', '2打目以降OB・ワンペナ左', '2打目以降OB・ワンペナ右', '2打目以降OB・ワンペナ区域', '2打目以降OB・ワンペナその他', 'ティーショート率', '50y2打以上率', 'パット', 'ボギーオン率']
     for col, header in enumerate(headers, 1):
         writer.value(sheet, 18, col, header)
-    mappings = [('H', 'score'), ('AL', 'penaltyTotal'), ('AO', None), ('AP', None), ('AQ', None), ('AR', None), ('AN', 'laterPenaltyTotal'), ('V', 'teeShortRate'), ('Y', 'approachRate'), ('L', 'putts'), ('AA', 'bogeyRate')]
+    mappings = [('H', 'score'), ('AL', 'penaltyTotal'), ('AO', 'teePenaltyDirection.left'), ('AP', 'teePenaltyDirection.right'), ('AQ', 'teePenaltyDirection.area'), ('AR', 'teePenaltyDirection.other'), ('AS', 'laterPenaltyDirection.left'), ('AT', 'laterPenaltyDirection.right'), ('AU', 'laterPenaltyDirection.area'), ('AV', 'laterPenaltyDirection.other'), ('V', 'teeShortRate'), ('Y', 'approachRate'), ('L', 'putts'), ('AA', 'bogeyRate')]
     for row, (history_row, t, record) in enumerate(eligible, 19):
         writer.value(sheet, row, 1, record['date'])
         writer.value(sheet, row, 2, record['place'])
         for col, (source_col, metric) in enumerate(mappings, 3):
-            value = t[metric] if metric else t['teePenaltyDirection'][{5: 'left', 6: 'right', 7: 'area', 8: 'other'}[col]]
-            writer.formula(sheet, row, col, f'=\'{HISTORY}\'!{source_col}{history_row}', value)
-            if col in (10, 11, 13):
+            parts = metric.split('.')
+            value = t[parts[0]][parts[1]] if len(parts) == 2 else t[metric]
+            writer.formula(sheet, row, col, f"='{HISTORY}'!{source_col}{history_row}", value)
+            if col in (13, 14, 16):
                 sheet.cell(row, col).number_format = '0.0%'
+
     if not eligible:
         writer.value(sheet, 20, 1, '終了済み18Hの記録がありません')
     chart_start = max(23, 21 + len(eligible))
-    specs = [('スコア推移（打）', [3], 'A', 0, False), ('OB・ワンペナ内訳（回）', [5, 6, 7, 8, 9], 'G', 0, False), ('ティーショート率', [10], 'A', 16, True), ('50y以内から2打以上率', [11], 'G', 16, True), ('パット数（打）', [12], 'A', 32, False), ('ボギーオン以内率', [13], 'G', 32, True)]
+    specs = [('スコア推移（打）', [3], 'A', 0, False), ('ティーショット OB・ワンペナ内訳（回）', [5, 6, 7, 8], 'G', 0, False), ('2打目以降 OB・ワンペナ内訳（回）', [9, 10, 11, 12], 'A', 16, False), ('ティーショート率', [13], 'G', 16, True), ('50y以内から2打以上率', [14], 'A', 32, True), ('パット数（打）', [15], 'G', 32, False), ('ボギーオン以内率', [16], 'A', 48, True)]
     if eligible:
         for title, columns, anchor, offset, percent in specs:
             chart = LineChart()
@@ -580,13 +595,13 @@ def add_dashboard(writer, records):
                 series.graphicalProperties.line.width = 22000
                 series.smooth = False
             sheet.add_chart(chart, f'{anchor}{chart_start + offset}')
-    for row in sheet.iter_rows(min_row=5, max_row=max(20, 18 + len(eligible)), max_col=13):
+    for row in sheet.iter_rows(min_row=5, max_row=max(20, 18 + len(eligible)), max_col=16):
         for cell in row:
             if cell.row not in (13, 14):
                 cell.font = Font(name='Arial', size=10, color=GREEN)
             cell.alignment = Alignment(vertical='center')
     for row_number in (5, 18):
-        for col in range(1, 5 if row_number == 5 else 14):
+        for col in range(1, 5 if row_number == 5 else 17):
             cell = sheet.cell(row_number, col)
             cell.fill = PatternFill('solid', fgColor=GREEN)
             cell.font = Font(name='Arial', size=10, color='FFFFFF', bold=True)
@@ -598,7 +613,7 @@ def add_dashboard(writer, records):
         bad = 'lessThan' if row == 11 else 'greaterThan'
         sheet.conditional_formatting.add(f'D{row}', CellIsRule(operator=good, formula=['0'], font=Font(color=MID_GREEN)))
         sheet.conditional_formatting.add(f'D{row}', CellIsRule(operator=bad, formula=['0'], font=Font(color='9B6743')))
-    sheet.print_area = f'A1:M{chart_start + 47 if eligible else 22}'
+    sheet.print_area = f'A1:P{chart_start + 63 if eligible else 22}'
     sheet.page_setup.orientation = 'landscape'
     sheet.page_setup.paperSize = sheet.PAPERSIZE_A3
     sheet.page_setup.fitToWidth = 1
