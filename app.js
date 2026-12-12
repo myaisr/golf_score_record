@@ -383,9 +383,13 @@
         text(row.diff === null ? row.actual === null ? '—' : '入力不足' : `${signed(row.diff)}${row.diffUnit}`, 1130, y, 24, row.good === null ? muted : row.good ? green : '#a25c36', 750, 'right');
       });
       rect(36, 792, 552, 246, '#fff'); rect(612, 792, 552, 246, '#fff');
-      text(`OB・ワンペナ ${t.penaltyTotal}回`, 60, 835, 26, ink, 800); text(`ティーショット  ${t.teePenaltyTotal}回`, 60, 885, 25); text(`2打目以降  ${t.laterPenaltyTotal}回`, 60, 930, 25);
-      text(`ティー：左${t.teePenaltyDirection.left} / 右${t.teePenaltyDirection.right}`, 60, 975, 21, muted);
-      text(`ワンペナ区域 ${t.teePenaltyDirection.area} / その他 ${t.teePenaltyDirection.other}`, 60, 1015, 21, muted);
+      text(`OB・ワンペナ ${t.penaltyTotal}回`, 60, 835, 26, ink, 800);
+      [['ティーショット', t.teePenaltyTotal, t.teePenaltyDirection], ['2打目以降', t.laterPenaltyTotal, t.laterPenaltyDirection]].forEach(([label, total, directions], index) => {
+        const y = 875 + index * 95;
+        text(`${label}  ${total}回`, 60, y, 23);
+        text(`左 ${directions.left} / 右 ${directions.right}`, 60, y + 30, 20, muted);
+        text(`ワンペナ区域 ${directions.area} / その他 ${directions.other}`, 60, y + 57, 20, muted);
+      });
       text('50y以内からの2打以上率', 636, 835, 25, ink, 800); text(rate(t.approachRate), 636, 901, 48, green, 800);
       text(`ミス${t.approachMisses}回 / 対象${t.approachAttempts}回`, 636, 949, 24, muted);
       text(`直接ON ${t.directCount}回（${rate(t.directRate)}）`, 636, 1009, 23, muted);

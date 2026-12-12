@@ -138,15 +138,16 @@ process.stdout.write(JSON.stringify(cases.map(({hole}) => {
         self.assertEqual([history.cell(2, col).value for col in (13, 14, 15, 16, 17, 18)], [4, 3, 1, 2, 1, 0])
         self.assertEqual([detail.cell(2, col).value for col in range(36, 42)], [4, 3, 2, 0, 1, 1])
         self.assertIn('ティーショット/ドライバー/ワンペナ区域', detail['AH2'].value)
-        self.assertEqual([dashboard.cell(19, col).value for col in range(4, 10)], [11, 3, 2, 1, 2, 3])
+        self.assertEqual([dashboard.cell(19, col).value for col in range(4, 13)], [11, 3, 2, 1, 2, 0, 2, 1, 0])
         self.assertEqual(dashboard['G18'].value, 'ティーOB・ワンペナ区域')
         self.assertEqual(history.cell(1, excel.JSON_COLUMN).value, excel.JSON_HEADER)
         values.close()
         formulas = load_workbook(self.output)
         self.assertEqual(formulas[excel.HISTORY]['AM2'].value, "=SUM('ホール別記録'!$AJ$2:$AJ$19)")
         self.assertEqual(formulas[excel.DASHBOARD]['G19'].value, "='ラウンド履歴'!AQ2")
-        self.assertEqual(formulas[excel.DASHBOARD]['I19'].value, "='ラウンド履歴'!AN2")
-        self.assertEqual(len(formulas[excel.DASHBOARD]._charts[1].series), 5)
+        self.assertEqual(formulas[excel.DASHBOARD]['I19'].value, "='ラウンド履歴'!AS2")
+        self.assertEqual(len(formulas[excel.DASHBOARD]._charts[1].series), 4)
+        self.assertEqual(len(formulas[excel.DASHBOARD]._charts[2].series), 4)
         formulas.close()
         self.assertEqual(excel.previous_rounds(self.output)[0], normalized)
         partial = copy.deepcopy(normalized)
@@ -155,6 +156,59 @@ process.stdout.write(JSON.stringify(cases.map(({hole}) => {
         self.assertEqual(metrics['penaltyTotal'], 13)
         self.assertEqual(metrics['teePenaltyTotal'], 10)
         self.assertEqual(metrics['teePenaltyDirection'], {'left': 3, 'right': 2, 'area': 2, 'other': 3})
+
+    def test_later_penalty_directions_match_browser_and_excel_without_losing_unknowns(self):
+        record = make_round()
+        record['holes'][0].update(tee='left', obTee=1, obLater=3,
+                                 laterOB=[{'direction': 'left', 'club': 'iron'},
+                                          {'direction': 'right', 'club': 'wedge'},
+                                          {'direction': None, 'club': None}],
+                                 onePenalties=[{'stage': 'tee', 'direction': 'area'},
+                                               {'stage': 'long', 'direction': 'left'},
+                                               {'stage': 'short', 'direction': 'area'},
+                                               {'stage': 'long', 'direction': 'other'},
+                                               {'stage': 'short'},
+                                               {'stage': 'long', 'direction': None}])
+        # Historical later OBs without details count as unknown, never borrowing tee direction.
+        record['holes'][1].update(tee='right', obLater=1)
+        normalized = excel.normalize_round(record)
+        expected = {'left': 2, 'right': 1, 'area': 1, 'other': 5}
+        metrics = excel.analyze(normalized['holes'])
+        self.assertEqual(metrics['laterPenaltyDirection'], expected)
+        self.assertEqual(sum(expected.values()), metrics['laterPenaltyTotal'])
+        self.assertEqual(sum(metrics['teePenaltyDirection'].values()) + sum(expected.values()), metrics['penaltyTotal'])
+        script = "const c=require('./roundnote-core');console.log(JSON.stringify(c.analyze(JSON.parse(process.argv[1]))));"
+        browser = json.loads(subprocess.check_output(['node', '-e', script, json.dumps(normalized['holes'])], cwd=ROOT, text=True))
+        for field in ('laterPenaltyDirection', 'laterPenaltyTotal', 'teePenaltyDirection', 'penaltyTotal'):
+            self.assertEqual(metrics[field], browser[field], field)
+        partial = copy.deepcopy(normalized)
+        partial['holes'][0]['putts'] = None
+        self.assertEqual(excel.analyze(partial['holes'])['laterPenaltyDirection'], expected)
+        excel.write_workbook([normalized], self.output)
+        values = load_workbook(self.output, data_only=True)
+        history, detail, dashboard = (values[name] for name in (excel.HISTORY, excel.DETAIL, excel.DASHBOARD))
+        self.assertEqual([history.cell(2, col).value for col in range(45, 49)], list(expected.values()))
+        self.assertEqual([detail.cell(2, col).value for col in range(42, 46)], [2, 1, 1, 4])
+        self.assertEqual([detail.cell(3, col).value for col in range(42, 46)], [0, 0, 0, 1])
+        self.assertEqual([dashboard.cell(19, col).value for col in range(9, 13)], list(expected.values()))
+        self.assertEqual(sum(dashboard.cell(19, col).value for col in range(5, 13)), dashboard['D19'].value)
+        self.assertEqual(dashboard['K18'].value, '2打目以降OB・ワンペナ区域')
+        self.assertEqual([dashboard.cell(19, col).value for col in range(13, 17)],
+                         [metrics['teeShortRate'], metrics['approachRate'], metrics['putts'], metrics['bogeyRate']])
+        self.assertTrue(history.column_dimensions['AZ'].hidden)
+        self.assertEqual(history['AZ1'].value, excel.JSON_HEADER)
+        values.close()
+        formulas = load_workbook(self.output)
+        history, dashboard = formulas[excel.HISTORY], formulas[excel.DASHBOARD]
+        self.assertEqual([history.cell(2, col).value for col in range(45, 49)],
+                         ["=SUM('ホール別記録'!$%s$2:$%s$19)" % (col, col) for col in ('AP', 'AQ', 'AR', 'AS')])
+        self.assertEqual([dashboard.cell(19, col).value for col in range(9, 17)],
+                         ["='ラウンド履歴'!%s2" % col for col in ('AS', 'AT', 'AU', 'AV', 'V', 'Y', 'L', 'AA')])
+        self.assertEqual(len(dashboard._charts[1].series), 4)
+        self.assertEqual(len(dashboard._charts[2].series), 4)
+        self.assertEqual(dashboard._charts[2].series[0].title.v, '2打目以降OB・ワンペナ左')
+        formulas.close()
+        self.assertEqual(excel.previous_rounds(self.output)[0], normalized)
 
     def test_penalty_area_is_not_an_ob_direction(self):
         record = make_round()
@@ -348,7 +402,7 @@ process.stdout.write(JSON.stringify(cases.map(({hole}) => {
         self.assertAlmostEqual(history['AC2'].value, 1 / 18)
         self.assertIsInstance(history['B2'].value, datetime)
         self.assertTrue(history.column_dimensions['AZ'].hidden)
-        self.assertEqual(len(workbook[excel.DASHBOARD]._charts), 6)
+        self.assertEqual(len(workbook[excel.DASHBOARD]._charts), 7)
         workbook.close()
         formulas = load_workbook(self.output, data_only=False)
         self.assertTrue(formulas[excel.HISTORY]['Y2'].value.startswith('=IF('))

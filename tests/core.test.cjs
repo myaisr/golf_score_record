@@ -546,10 +546,38 @@ test('combined penalty stages and tee directions reconcile without inferring mis
   assert.equal(a.teePenaltyTotal + a.laterPenaltyTotal, a.penaltyTotal);
   assert.deepEqual(a.teePenaltyDirection, { left: 3, right: 2, area: 1, other: 4 });
   assert.equal(Object.values(a.teePenaltyDirection).reduce((sum, n) => sum + n, 0), a.teePenaltyTotal);
+  assert.deepEqual(a.laterPenaltyDirection, { left: 0, right: 1, area: 2, other: 3 });
+  assert.equal(Object.values(a.laterPenaltyDirection).reduce((sum, n) => sum + n, 0), a.laterPenaltyTotal);
   assert.deepEqual(a.teeOBDirection, { left: 2, right: 1, other: 1 });
   assert.equal(JSON.stringify(holes), before);
   const blank = Core.analyze([]);
   assert.equal(blank.teePenaltyTotal, 0);
   assert.equal(blank.laterPenaltyTotal, 0);
   assert.deepEqual(blank.teePenaltyDirection, { left: 0, right: 0, area: 0, other: 0 });
+  assert.deepEqual(blank.laterPenaltyDirection, { left: 0, right: 0, area: 0, other: 0 });
+});
+
+test('later directions include every OB and non-tee one-penalty without borrowing tee directions', () => {
+  const holes = [
+    hole({ tee: 'left', obTee: 1, obLater: 3, laterOB: [{ direction: 'left' }, { direction: 'right' }, { direction: null }],
+      onePenalties: [{ stage: 'tee', direction: 'area' }, { stage: 'long', direction: 'area' }, { stage: 'short', direction: 'left' }] }),
+    { ...Core.blankHole(), tee: 'right', obLater: 2,
+      onePenalties: [{ stage: 'tee', direction: 'right' }, { stage: 'short', direction: null }, { stage: 'long' }] },
+    hole({ obLater: 1, laterOB: [{ direction: 'other' }],
+      onePenalties: [{ stage: 'short', direction: 'right' }, { stage: 'long', direction: 'area' }] }),
+  ];
+  const before = JSON.stringify(holes), a = Core.analyze(holes);
+  assert.equal(a.done, 2);
+  assert.equal(a.score, 10);
+  assert.equal(a.obTotal, 7);
+  assert.equal(a.onePenaltyTotal, 8);
+  assert.equal(a.penaltyTotal, 15);
+  assert.equal(a.teePenaltyTotal, 3);
+  assert.equal(a.laterPenaltyTotal, 12);
+  assert.deepEqual(a.teePenaltyDirection, { left: 1, right: 1, area: 1, other: 0 });
+  assert.deepEqual(a.laterPenaltyDirection, { left: 2, right: 2, area: 2, other: 6 });
+  const total = directions => Object.values(directions).reduce((sum, n) => sum + n, 0);
+  assert.equal(total(a.laterPenaltyDirection), a.laterPenaltyTotal);
+  assert.equal(total(a.teePenaltyDirection) + total(a.laterPenaltyDirection), a.penaltyTotal);
+  assert.equal(JSON.stringify(holes), before);
 });
