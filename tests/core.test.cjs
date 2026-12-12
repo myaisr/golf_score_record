@@ -497,3 +497,59 @@ test('combined penalty comparison counts OB and one-penalty events once, includi
   assert.equal(Core.analyze(full()).onePenaltyTotal, 0);
   assert.equal(Core.analyze(full()).penaltyTotal, 0);
 });
+
+test('one-penalty areas survive JSON round-trips without expanding OB directions or filling legacy details', () => {
+  assert.deepEqual(Core.PENALTY_DIRECTIONS, { left: '左', right: '右', area: 'ワンペナ区域', other: 'その他' });
+  assert.deepEqual(Core.OB_DIRECTIONS, { left: '左', right: '右', other: 'その他' });
+  const entries = [
+    { stage: 'tee', direction: 'area', club: 'driver' },
+    { stage: 'long', direction: 'area', club: 'wood_ut' },
+    { stage: 'short', direction: 'area', club: 'wedge' },
+    { stage: 'tee' },
+    { stage: 'long', direction: null, club: null },
+  ];
+  const original = makeDatabase(round({ holes: [hole({ onePenalties: entries }), ...full().slice(1)] }));
+  const restored = Core.validateImport(JSON.stringify(original));
+  assert.deepEqual(restored.rounds[0].holes[0].onePenalties, entries);
+  assert.deepEqual(Core.mergeDatabases(original, restored).rounds[0].holes[0].onePenalties, entries);
+  assert.equal(Core.score(restored.rounds[0].holes[0]), 5);
+  for (const direction of ['area', 'pond']) {
+    const invalid = JSON.parse(JSON.stringify(original));
+    invalid.rounds[0].holes[0].obLater = 1;
+    invalid.rounds[0].holes[0].laterOB = [{ direction, club: 'iron' }];
+    assert.throws(() => Core.validateImport(invalid), /2打目以降OB詳細/);
+  }
+  const invalid = JSON.parse(JSON.stringify(original));
+  invalid.rounds[0].holes[0].onePenalties[0].direction = 'pond';
+  assert.throws(() => Core.validateImport(invalid), /ワンペナ方向/);
+});
+
+test('combined penalty stages and tee directions reconcile without inferring missing one-penalty directions', () => {
+  const holes = [
+    hole({ tee: 'left', obTee: 2, obLater: 1, onePenalties: [
+      { stage: 'tee', direction: 'right' }, { stage: 'tee', direction: 'area' },
+      { stage: 'long', direction: 'area' }, { stage: 'short', direction: 'right' },
+    ] }),
+    { ...Core.blankHole(), tee: 'right', obTee: 1, obLater: 2, onePenalties: [
+      { stage: 'tee' }, { stage: 'tee', direction: null }, { stage: 'tee', direction: 'other' }, { stage: 'short', direction: 'area' },
+    ] },
+    hole({ tee: 'straight', obTee: 1, onePenalties: [{ stage: 'tee', direction: 'left' }] }),
+  ];
+  const before = JSON.stringify(holes), a = Core.analyze(holes);
+  assert.equal(a.done, 2);
+  assert.equal(a.score, 10);
+  assert.equal(a.obTotal, 7);
+  assert.equal(a.onePenaltyTotal, 9);
+  assert.equal(a.penaltyTotal, 16);
+  assert.equal(a.teePenaltyTotal, 10);
+  assert.equal(a.laterPenaltyTotal, 6);
+  assert.equal(a.teePenaltyTotal + a.laterPenaltyTotal, a.penaltyTotal);
+  assert.deepEqual(a.teePenaltyDirection, { left: 3, right: 2, area: 1, other: 4 });
+  assert.equal(Object.values(a.teePenaltyDirection).reduce((sum, n) => sum + n, 0), a.teePenaltyTotal);
+  assert.deepEqual(a.teeOBDirection, { left: 2, right: 1, other: 1 });
+  assert.equal(JSON.stringify(holes), before);
+  const blank = Core.analyze([]);
+  assert.equal(blank.teePenaltyTotal, 0);
+  assert.equal(blank.laterPenaltyTotal, 0);
+  assert.deepEqual(blank.teePenaltyDirection, { left: 0, right: 0, area: 0, other: 0 });
+});

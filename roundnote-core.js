@@ -14,6 +14,7 @@
   const CLUBS = Object.freeze({ driver: 'ドライバー', wood_ut: 'ウッド・ユーティリティ', iron: 'アイアン', wedge: 'ウェッジ' });
   const LATER_CLUBS = Object.freeze(Object.fromEntries(Object.entries(CLUBS).filter(([key]) => key !== 'driver')));
   const OB_DIRECTIONS = Object.freeze({ left: '左', right: '右', other: 'その他' });
+  const PENALTY_DIRECTIONS = Object.freeze({ left: '左', right: '右', area: 'ワンペナ区域', other: 'その他' });
   const PENALTY_STAGES = Object.freeze({ tee: 'ティーショット', long: '50yまで', short: 'アプローチ' });
   const automaticStart = name => ({ IN: 10, OUT: 1 })[String(name).trim().toUpperCase()] || null;
   const normalizeCourseStarts = (names, starts) => normalizeCourseNames(names).map((name, i) => automaticStart(name) || ([1, 10].includes(starts?.[i]) ? starts[i] : i * 9 + 1));
@@ -53,7 +54,7 @@
       bunker: validCount(h.bunker, 9) ? h.bunker : null,
       onePenalties: Array.isArray(h.onePenalties) ? h.onePenalties.slice(0, 9).filter(p => p && Object.hasOwn(PENALTY_STAGES, p.stage)).map(p => ({
         stage: p.stage,
-        ...(p.direction !== undefined ? { direction: typeof p.direction === 'string' && Object.hasOwn(OB_DIRECTIONS, p.direction) ? p.direction : null } : {}),
+        ...(p.direction !== undefined ? { direction: typeof p.direction === 'string' && Object.hasOwn(PENALTY_DIRECTIONS, p.direction) ? p.direction : null } : {}),
         ...(p.club !== undefined ? { club: typeof p.club === 'string' && Object.hasOwn(CLUBS, p.club) ? p.club : null } : {}) })) : [],
       laterOB: Array.from({ length: validCount(h.obLater, 9) ? h.obLater : 0 }, (_, i) => ({
         direction: Object.hasOwn(OB_DIRECTIONS, h.laterOB?.[i]?.direction) ? h.laterOB[i].direction : null,
@@ -153,7 +154,7 @@
       assert(Array.isArray(h.onePenalties) && h.onePenalties.length <= 9, `${context}のワンペナ回数が不正です。`);
       h.onePenalties.forEach(p => {
         assert(isObject(p) && typeof p.stage === 'string' && Object.hasOwn(PENALTY_STAGES, p.stage), `${context}のワンペナの発生したショットが不正です。`);
-        assert(p.direction === undefined || p.direction === null || (typeof p.direction === 'string' && Object.hasOwn(OB_DIRECTIONS, p.direction)), `${context}のワンペナ方向が不正です。`);
+        assert(p.direction === undefined || p.direction === null || (typeof p.direction === 'string' && Object.hasOwn(PENALTY_DIRECTIONS, p.direction)), `${context}のワンペナ方向が不正です。`);
         assert(p.club === undefined || p.club === null || (typeof p.club === 'string' && Object.hasOwn(CLUBS, p.club)), `${context}のワンペナのクラブが不正です。`);
       });
     }
@@ -315,9 +316,13 @@
     const teeShortCount = teeHoles.filter(h => h.teeShort).length;
     const teeOB = holes.reduce((n, h) => n + h.obTee, 0), lateOB = holes.reduce((n, h) => n + h.obLater, 0);
     const onePenaltyTotal = holes.reduce((n, h) => n + h.onePenalties.length, 0);
+    const teePenalties = holes.flatMap(h => h.onePenalties.filter(p => p.stage === 'tee'));
+    const teePenaltyTotal = teeOB + teePenalties.length, laterPenaltyTotal = lateOB + onePenaltyTotal - teePenalties.length;
+    const teePenaltyDirection = { left: teeOBDirection.left, right: teeOBDirection.right, area: 0, other: teeOBDirection.other };
+    teePenalties.forEach(p => { teePenaltyDirection[p.direction || 'other']++; });
     return { done: complete.length, score: complete.reduce((n, h) => n + score(h), 0), par: sum('par'),
       long: sum('long'), short: sum('short'), putts: sum('putts'), teeOB, lateOB, obTotal: teeOB + lateOB,
-      onePenaltyTotal, penaltyTotal: teeOB + lateOB + onePenaltyTotal,
+      onePenaltyTotal, penaltyTotal: teeOB + lateOB + onePenaltyTotal, teePenaltyTotal, laterPenaltyTotal, teePenaltyDirection,
       bon, bogeyRate: percent(bon, complete.length), threePutts: complete.filter(h => h.putts >= 3).length,
       approachAttempts: approachHoles.length, approachMisses, approachRate: percent(approachMisses, approachHoles.length),
       directCount, directRate: percent(directCount, complete.length),
@@ -374,7 +379,7 @@
   }
 
   return Object.freeze({ SCHEMA_VERSION, DEFAULT_GOALS, DEFAULT_COURSE_NAMES, normalizeCourseNames, TEE, CLUBS, APPROACH, blankHole, newRound, normalizeHole, normalizeGoals,
-    LATER_CLUBS, OB_DIRECTIONS, automaticStart, normalizeCourseStarts, holeNumber, blankLaterOB,
+    LATER_CLUBS, OB_DIRECTIONS, PENALTY_DIRECTIONS, automaticStart, normalizeCourseStarts, holeNumber, blankLaterOB,
     PENALTY_STAGES, penaltyAdjusted, scorecardWarning, scorecardTone, reviewHole, reviewRound,
     migrate, validateImport, mergeDatabases, analyze, teeShotBreakdown, compare, score, onCount, bogeyOn, started, hasRoundData });
 });
